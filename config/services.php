@@ -44,6 +44,8 @@ return [
         'site_id' => env('SHAREPOINT_SITE_ID'),
         'carpeta' => env('SHAREPOINT_CARPETA', 'Respaldos LogiCoffee'),
         'dias_locales' => env('RESPALDOS_DIAS_LOCALES', 7),
+        // Con clave, la copia fuera del sitio se cifra con GPG (AES-256).
+        'clave_cifrado' => env('RESPALDO_CLAVE_CIFRADO'),
     ],
 
 ];

@@ -84,8 +84,35 @@ groups:
         execErrState: Alerting
         labels: { severidad: critica }
         annotations:
-          summary: El servidor MySQL de LogiCoffee no responde
-          description: 'Verificar con: sail ps y sail logs mysql'
+          summary: 'El servidor MySQL de LogiCoffee ({{ $labels.job }}) no responde'
+          description: 'Verificar con: sail ps y sail logs {{ $labels.job }}. Si es el primario, aplicar el DRP: docker/continuidad/promover-replica.sh'
+
+      - uid: contenedor-caido
+        title: Contenedor caído
+        condition: C
+        for: 0s
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: time() - max by (container_label_com_docker_compose_project, container_label_com_docker_compose_service) (container_last_seen{container_label_com_docker_compose_service!=""})
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [60] }
+        noDataState: OK
+        execErrState: Error
+        labels: { severidad: critica }
+        annotations:
+          summary: 'El contenedor {{ $labels.container_label_com_docker_compose_project }}/{{ $labels.container_label_com_docker_compose_service }} dejó de reportar métricas (detenido o caído)'
+          description: 'Sin datos hace {{ $values.A }} s. Verificar con: sail ps y sail logs {{ $labels.container_label_com_docker_compose_service }}'
 
       - uid: mysql-conexiones-altas
         title: Conexiones MySQL cerca del límite
@@ -140,3 +167,177 @@ groups:
         annotations:
           summary: Se registraron consultas lentas (> 1 s) en los últimos 5 minutos
           description: 'Cantidad: {{ $values.A }}. Ver panel "Registro de consultas lentas" o mysql.slow_log.'
+
+  # Continuidad del servicio: replicación, redundancia de nodos y respaldos.
+  - orgId: 1
+    name: logicoffee-continuidad
+    folder: LogiCoffee
+    interval: 1m
+    rules:
+      - uid: replicacion-retraso
+        title: Retraso de replicación superior a 30 s
+        condition: C
+        for: 1m
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'mysql_slave_status_seconds_behind_source{job="mysql-replica"}'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [30] }
+        noDataState: OK
+        execErrState: Error
+        labels: { severidad: advertencia }
+        annotations:
+          summary: 'La réplica MySQL tiene {{ $values.A }} s de retraso (EV004)'
+          description: 'Si el primario cae ahora se perderían esos segundos (RPO). Revisar red y carga: SHOW REPLICA STATUS en mysql-replica.'
+
+      - uid: replicacion-detenida
+        title: Replicación detenida
+        condition: C
+        for: 1m
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'min(mysql_slave_status_replica_io_running{job="mysql-replica"}) * min(mysql_slave_status_replica_sql_running{job="mysql-replica"})'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        noDataState: Alerting
+        execErrState: Error
+        labels: { severidad: critica }
+        annotations:
+          summary: 'La réplica MySQL no está replicando: no hay servidor de respaldo para el failover'
+          description: 'Revisar Last_IO_Error / Last_SQL_Error con SHOW REPLICA STATUS. Reconstruir con docker/continuidad/configurar-replica.sh.'
+
+      - uid: nodo-aplicacion-caido
+        title: Un solo nodo de aplicación activo
+        condition: C
+        for: 1m
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'count((time() - container_last_seen{container_label_com_docker_compose_service=~"laravel.test|laravel.nodo2"}) < 60)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [2] }
+        noDataState: Alerting
+        execErrState: Error
+        labels: { severidad: critica }
+        annotations:
+          summary: 'Solo {{ $values.A }} nodo(s) de LogiCoffee activo(s): el servicio sigue, pero sin redundancia'
+          description: 'Revisar con: sail ps y sail logs laravel.test / laravel.nodo2. Levantar el nodo con sail up -d --no-deps <nodo>.'
+
+      - uid: respaldo-vencido
+        title: Respaldo completo con más de 26 horas
+        condition: C
+        for: 0s
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: mysql
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: "SELECT COALESCE(TIMESTAMPDIFF(MINUTE, MAX(created_at), UTC_TIMESTAMP()) / 60, 999) AS horas FROM laravel.respaldos WHERE tipo = 'completo' AND exitoso = 1"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [26] }
+        noDataState: Alerting
+        execErrState: Error
+        labels: { severidad: critica }
+        annotations:
+          summary: 'El último respaldo completo exitoso tiene {{ $values.A }} h (EV010)'
+          description: 'Ejecutar sail artisan respaldo:base-de-datos y revisar el servicio planificador (sail logs planificador).'
+
+      - uid: respaldo-incremental-atrasado
+        title: Respaldo incremental con más de 15 minutos
+        condition: C
+        for: 0s
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: mysql
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: "SELECT COALESCE(TIMESTAMPDIFF(MINUTE, MAX(created_at), UTC_TIMESTAMP()), 99999) AS minutos FROM laravel.respaldos WHERE tipo = 'incremental' AND exitoso = 1"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [15] }
+        noDataState: Alerting
+        execErrState: Error
+        labels: { severidad: advertencia }
+        annotations:
+          summary: 'El último binlog respaldado tiene {{ $values.A }} min: el RPO ante pérdida total supera 5 min'
+          description: 'Revisar sail logs respaldo-binlogs y sail artisan respaldo:binlogs.'
+
+      - uid: respaldo-fallido
+        title: Fallo en la ejecución de un respaldo
+        condition: C
+        for: 0s
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: mysql
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: "SELECT COUNT(*) AS fallidos FROM laravel.respaldos WHERE exitoso = 0 AND created_at > UTC_TIMESTAMP() - INTERVAL 1 HOUR"
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: Alerting
+        execErrState: Error
+        labels: { severidad: critica }
+        annotations:
+          summary: '{{ $values.A }} respaldo(s) fallaron en la última hora (EV022)'
+          description: 'Ver el detalle en la tabla respaldos (panel Bitácora de respaldos) y en storage/logs/respaldos.log.'

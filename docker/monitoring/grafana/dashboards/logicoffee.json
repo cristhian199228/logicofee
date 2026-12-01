@@ -75,7 +75,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count(container_last_seen{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"})",
+          "expr": "count((time() - container_last_seen{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"}) < 60)",
           "instant": true
         }
       ],
@@ -133,7 +133,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(container_cpu_usage_seconds_total{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"}[2m])) * 100",
+          "expr": "sum(rate(container_cpu_usage_seconds_total{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"}[2m]) and on(id) ((time() - container_last_seen{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"}) < 60)) * 100",
           "instant": true
         }
       ],
@@ -199,7 +199,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(container_memory_working_set_bytes{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"})",
+          "expr": "sum(container_memory_working_set_bytes{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"} and on(id) ((time() - container_last_seen{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"}) < 60))",
           "instant": true
         }
       ],
@@ -333,7 +333,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (container_label_com_docker_compose_service) (rate(container_cpu_usage_seconds_total{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"}[2m])) * 100",
+          "expr": "sum by (container_label_com_docker_compose_service) (rate(container_cpu_usage_seconds_total{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"}[2m]) and on(id) ((time() - container_last_seen{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"}) < 60)) * 100",
           "legendFormat": "{{container_label_com_docker_compose_service}}"
         }
       ],
@@ -402,7 +402,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (container_label_com_docker_compose_service) (container_memory_working_set_bytes{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"})",
+          "expr": "sum by (container_label_com_docker_compose_service) (container_memory_working_set_bytes{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"} and on(id) ((time() - container_last_seen{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"}) < 60))",
           "legendFormat": "{{container_label_com_docker_compose_service}}"
         }
       ],
@@ -455,7 +455,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (container_label_com_docker_compose_service) (rate(container_network_receive_bytes_total{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"}[2m]))",
+          "expr": "sum by (container_label_com_docker_compose_service) (rate(container_network_receive_bytes_total{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"}[2m]) and on(id) ((time() - container_last_seen{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"}) < 60))",
           "legendFormat": "{{container_label_com_docker_compose_service}}"
         }
       ],
@@ -508,7 +508,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "time() - max by (container_label_com_docker_compose_service) (container_start_time_seconds{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"})",
+          "expr": "time() - max by (container_label_com_docker_compose_service) (container_start_time_seconds{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"} and on(id) ((time() - container_last_seen{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service!=\"\"}) < 60))",
           "legendFormat": "{{container_label_com_docker_compose_service}}"
         }
       ],
@@ -1029,6 +1029,444 @@
           "rawQuery": true,
           "editorMode": "code",
           "rawSql": "SELECT start_time, query_time, rows_examined, rows_sent, db, LEFT(CONVERT(sql_text USING utf8mb4), 150) AS consulta\nFROM mysql.slow_log\nORDER BY start_time DESC\nLIMIT 20"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "type": "row",
+      "title": "Continuidad del servicio (alta disponibilidad y respaldos)",
+      "id": 20,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 58
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Nodos de aplicación activos",
+      "description": "Nodos detrás del balanceador (laravel.test y laravel.nodo2). Con 1 el servicio sigue, pero sin redundancia.",
+      "id": 21,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 59
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count((time() - container_last_seen{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service=~\"laravel.test|laravel.nodo2\"}) < 60)",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "green",
+                "value": 2
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Replicación MySQL",
+      "description": "Hilos IO y SQL de mysql-replica. DETENIDA = no hay servidor listo para el failover.",
+      "id": 22,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 59
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "min(mysql_slave_status_replica_io_running{job=\"mysql-replica\"}) * min(mysql_slave_status_replica_sql_running{job=\"mysql-replica\"})",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DETENIDA",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "REPLICANDO",
+                  "color": "green"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "SIN RÉPLICA",
+                  "color": "red"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Retraso de la réplica",
+      "description": "Segundos que la réplica va detrás del primario: es el RPO si el primario cae ahora. Meta < 30 s (EV004).",
+      "id": 23,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 59
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "mysql_slave_status_seconds_behind_source{job=\"mysql-replica\"}",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 30
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Horas desde el último respaldo completo",
+      "description": "Último volcado completo exitoso (tabla respaldos). Alerta > 26 h (EV010).",
+      "id": 24,
+      "datasource": {
+        "type": "mysql",
+        "uid": "mysql"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 59
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "mysql"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT TIMESTAMPDIFF(MINUTE, MAX(created_at), UTC_TIMESTAMP()) / 60 AS horas FROM laravel.respaldos WHERE tipo = 'completo' AND exitoso = 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "h",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 24
+              },
+              {
+                "color": "red",
+                "value": 26
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "auto"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Retraso de replicación",
+      "description": "Segundos detrás del primario a lo largo del tiempo.",
+      "id": 25,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 63
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "mysql_slave_status_seconds_behind_source{job=\"mysql-replica\"}",
+          "legendFormat": "mysql-replica"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Disponibilidad de componentes (1 = activo)",
+      "description": "Cada línea cae a 0 cuando el contenedor deja de reportar: se ve el corte y la recuperación del simulacro.",
+      "id": 26,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 63
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (container_label_com_docker_compose_service) ((time() - container_last_seen{container_label_com_docker_compose_project=\"$proyecto\", container_label_com_docker_compose_service=~\"laravel.test|laravel.nodo2|balanceador|mysql|mysql-replica|respaldo-binlogs\"}) < bool 60)",
+          "legendFormat": "{{container_label_com_docker_compose_service}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "table",
+      "title": "Bitácora de respaldos (últimos 20)",
+      "description": "Cada ejecución de respaldo:base-de-datos, respaldo:binlogs y respaldo:archivos; \"verificado\" indica una restauración de prueba correcta.",
+      "id": 27,
+      "datasource": {
+        "type": "mysql",
+        "uid": "mysql"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 71
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "mysql",
+            "uid": "mysql"
+          },
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT created_at AS fecha_utc, tipo, archivo, ROUND(bytes / 1024, 1) AS kb, IF(exitoso, 'sí', 'NO') AS exitoso, IF(destino IS NULL, 'solo local', 'SharePoint') AS copia, verificado_en, LEFT(detalle, 120) AS detalle\nFROM laravel.respaldos\nORDER BY id DESC\nLIMIT 20"
         }
       ],
       "fieldConfig": {

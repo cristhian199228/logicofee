@@ -49,6 +49,16 @@ return [
             'report' => false,
         ],
 
+        // Espejo de las imágenes del catálogo (respaldo:sincronizar-archivos,
+        // cada 5 minutos). En producción RESPALDO_ESPEJO_RUTA apunta al
+        // almacenamiento del sitio alterno.
+        'espejo' => [
+            'driver' => 'local',
+            'root' => env('RESPALDO_ESPEJO_RUTA', storage_path('app/private/respaldos/espejo')),
+            'throw' => false,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

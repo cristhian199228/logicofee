@@ -55,6 +55,23 @@ class RepositorioSharePoint
         return (string) $respuesta->json('webUrl', $destino);
     }
 
+    /**
+     * Indica si están todas las credenciales. Sin ellas (p. ej. en el
+     * laboratorio) los respaldos guardan solo la copia local en vez de fallar.
+     */
+    public function estaConfigurado(): bool
+    {
+        foreach (['tenant_id', 'client_id', 'client_secret', 'site_id', 'carpeta'] as $clave) {
+            $valor = $this->configuracion->get("services.sharepoint.{$clave}");
+
+            if ($valor === null || $valor === '') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /** Pide un token de aplicación a Microsoft Entra ID (OAuth 2.0 client credentials). */
     private function tokenDeAcceso(): string
     {
